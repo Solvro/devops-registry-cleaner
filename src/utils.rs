@@ -3,7 +3,6 @@ use std::{
     task::{Context, Poll},
 };
 
-use jiff::{Span, SpanTotal, Unit};
 use reqwest::Url;
 
 pub trait UrlExt {
@@ -16,17 +15,6 @@ impl UrlExt for Url {
             .path_segments_mut()
             .expect("URL should be a valid base");
         editor.extend(segments);
-    }
-}
-
-pub trait SpanExt {
-    fn total_seconds_assuming_days_are_24_hours(&self) -> f64;
-}
-
-impl SpanExt for Span {
-    fn total_seconds_assuming_days_are_24_hours(&self) -> f64 {
-        self.total(SpanTotal::from(Unit::Second).days_are_24_hours())
-            .expect("unable to convert jiff::Span to seconds assuming days are 24 hours")
     }
 }
 

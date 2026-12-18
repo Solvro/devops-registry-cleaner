@@ -1,12 +1,12 @@
 use std::{env, fmt, fs};
 
 use cloneable_errors::{ErrorContext, ResContext};
-use jiff::Span;
+use jiff::{SignedDuration, Span, SpanRelativeTo};
 use regex::Regex;
 use reqwest::Url;
 use serde::{
     Deserialize, Deserializer,
-    de::{Unexpected, Visitor},
+    de::{Error, Unexpected, Visitor},
 };
 
 use crate::api::client::Client;
@@ -45,13 +45,13 @@ pub struct Rule {
     /// for tags over `max_tags`, delete if age is over this
     ///
     /// none = delete all overflow
-    #[serde(default)]
-    pub overflow_max_age: Option<Span>,
+    #[serde(deserialize_with = "deserialize_span_as_duration", default)]
+    pub overflow_max_age: Option<SignedDuration>,
     /// delete any tag older than this
     ///
     /// none = don't delete tags under `max_tags`
-    #[serde(default)]
-    pub max_age: Option<Span>,
+    #[serde(deserialize_with = "deserialize_span_as_duration", default)]
+    pub max_age: Option<SignedDuration>,
 }
 
 impl Config {
@@ -136,4 +136,18 @@ fn deserialize_regex<'de, D: Deserializer<'de>>(
     }
 
     deserializer.deserialize_str(RegexVisitor)
+}
+
+fn deserialize_span_as_duration<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<SignedDuration>, D::Error> {
+    let span = <Option<Span>>::deserialize(deserializer)?;
+    if let Some(span) = span {
+        Ok(Some(
+            span.to_duration(SpanRelativeTo::days_are_24_hours())
+                .map_err(D::Error::custom)?,
+        ))
+    } else {
+        Ok(None)
+    }
 }
