@@ -1,7 +1,7 @@
 use std::{env, fmt, fs};
 
-use chrono::TimeDelta;
 use cloneable_errors::{ErrorContext, ResContext};
+use jiff::Span;
 use regex::Regex;
 use reqwest::Url;
 use serde::{
@@ -45,13 +45,13 @@ pub struct Rule {
     /// for tags over `max_tags`, delete if age is over this
     ///
     /// none = delete all overflow
-    #[serde(deserialize_with = "deserialize_duration", default)]
-    pub overflow_max_age: Option<TimeDelta>,
+    #[serde(default)]
+    pub overflow_max_age: Option<Span>,
     /// delete any tag older than this
     ///
     /// none = don't delete tags under `max_tags`
-    #[serde(deserialize_with = "deserialize_duration", default)]
-    pub max_age: Option<TimeDelta>,
+    #[serde(default)]
+    pub max_age: Option<Span>,
 }
 
 impl Config {
@@ -136,79 +136,4 @@ fn deserialize_regex<'de, D: Deserializer<'de>>(
     }
 
     deserializer.deserialize_str(RegexVisitor)
-}
-
-fn deserialize_duration<'de, D: Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Option<TimeDelta>, D::Error> {
-    struct TimeDeltaVisitor;
-    impl Visitor<'_> for TimeDeltaVisitor {
-        type Value = Option<TimeDelta>;
-
-        fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
-            formatter.write_str("a number with a time unit suffix")
-        }
-
-        fn visit_str<E>(self, v: &str) -> Result<Self::Value, E>
-        where
-            E: serde::de::Error,
-        {
-            let number: i64 = v[0..v.len() - 1].trim().parse().map_err(E::custom)?;
-            match &v[v.len() - 1..] {
-                "s" => TimeDelta::try_seconds(number)
-                    .ok_or_else(|| {
-                        E::invalid_value(
-                            Unexpected::Str(v),
-                            &"a duration that doesn't exceed the limit",
-                        )
-                    })
-                    .map(Some),
-                "m" => TimeDelta::try_minutes(number)
-                    .ok_or_else(|| {
-                        E::invalid_value(
-                            Unexpected::Str(v),
-                            &"a duration that doesn't exceed the limit",
-                        )
-                    })
-                    .map(Some),
-                "h" => TimeDelta::try_hours(number)
-                    .ok_or_else(|| {
-                        E::invalid_value(
-                            Unexpected::Str(v),
-                            &"a duration that doesn't exceed the limit",
-                        )
-                    })
-                    .map(Some),
-                "d" => TimeDelta::try_days(number)
-                    .ok_or_else(|| {
-                        E::invalid_value(
-                            Unexpected::Str(v),
-                            &"a duration that doesn't exceed the limit",
-                        )
-                    })
-                    .map(Some),
-                "w" => TimeDelta::try_weeks(number)
-                    .ok_or_else(|| {
-                        E::invalid_value(
-                            Unexpected::Str(v),
-                            &"a duration that doesn't exceed the limit",
-                        )
-                    })
-                    .map(Some),
-                _ => Err(E::invalid_value(
-                    Unexpected::Str(v),
-                    &"a supported time unit suffix",
-                )),
-            }
-        }
-
-        fn visit_none<E>(self) -> Result<Self::Value, E>
-        where
-            E: serde::de::Error,
-        {
-            Ok(None)
-        }
-    }
-
-    deserializer.deserialize_str(TimeDeltaVisitor)
 }

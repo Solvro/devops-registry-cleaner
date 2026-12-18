@@ -20,11 +20,15 @@ pub struct Client<'a> {
 
 impl<'a> Client<'a> {
     pub fn new(config: &'a crate::config::RegistryConfig) -> Result<Self, ErrorContext> {
-        let rustls = ClientConfig::builder()
-            .with_root_certificates(RootCertStore {
-                roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
-            })
-            .with_no_client_auth();
+        let rustls = ClientConfig::builder_with_provider(
+            rustls::crypto::aws_lc_rs::default_provider().into(),
+        )
+        .with_safe_default_protocol_versions()
+        .context("Failed to set supported TLS client versions")?
+        .with_root_certificates(RootCertStore {
+            roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
+        })
+        .with_no_client_auth();
         Ok(Self {
             http: reqwest::ClientBuilder::new()
                 .tls_backend_preconfigured(rustls)

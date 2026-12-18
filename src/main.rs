@@ -1,15 +1,15 @@
 use std::env;
 
 use async_signal::{Signal, Signals};
-use chrono::{DateTime, FixedOffset, TimeDelta, Utc};
 use cloneable_errors::{ErrorContext, ResContext, bail};
 use futures_lite::StreamExt;
+use jiff::{ZonedDateTime, tz::TimeZone};
 use tracing::{error, info};
 
 use crate::{
     api::{client::Client, types::Manifest},
     config::Config,
-    utils::FutureSet,
+    utils::{FutureSet, SpanExt},
 };
 
 pub mod api;
@@ -20,7 +20,7 @@ async fn get_image_creation_date(
     client: &Client<'_>,
     repo: &str,
     tag: &str,
-) -> Result<DateTime<FixedOffset>, ErrorContext> {
+) -> Result<ZonedDateTime, ErrorContext> {
     // get the manifest for the tag
     let manifest = client
         .get_manifest(repo, tag)
@@ -85,10 +85,10 @@ async fn list_tags_for_deletion<'a>(
     #[derive(Debug)]
     struct Tag<'a> {
         name: &'a str,
-        age: TimeDelta,
+        age: f64,
     }
 
-    let now = Utc::now().fixed_offset();
+    let now = ZonedDateTime::now().with_time_zone(TimeZone::UTC);
     // make a list of tags -> dates for each rule
     let mut tag_groups: Vec<Vec<Tag<'a>>> = (0..config.rules.len()).map(|_| Vec::new()).collect();
 
@@ -128,14 +128,14 @@ async fn list_tags_for_deletion<'a>(
 
             tag_groups[rule_idx].push(Tag {
                 name: tag,
-                age: now - result,
+                age: (now.clone() - result).total_seconds_assuming_days_are_24_hours(),
             });
         }
     }
 
     // sort each group by image creation date, from newest to oldest
     for group in &mut tag_groups {
-        group.sort_unstable_by_key(|a| a.age);
+        group.sort_unstable_by(|a, b| a.age.total_cmp(&b.age));
     }
 
     // nominate tags for deletion
@@ -150,10 +150,12 @@ async fn list_tags_for_deletion<'a>(
                     //   remember that idx starts at 0 - vvv
                     rule.max_tags.is_some_and(|max_tags| {
                         *idx >= max_tags
-                            && rule
-                                .overflow_max_age
-                                .is_none_or(|max_age| tag.age > max_age)
-                    }) || rule.max_age.is_some_and(|max_age| tag.age > max_age)
+                            && rule.overflow_max_age.is_none_or(|max_age| {
+                                tag.age > max_age.total_seconds_assuming_days_are_24_hours()
+                            })
+                    }) || rule.max_age.is_some_and(|max_age| {
+                        tag.age > max_age.total_seconds_assuming_days_are_24_hours()
+                    })
                 })
                 .map(|(.., tag)| tag.name)
         })

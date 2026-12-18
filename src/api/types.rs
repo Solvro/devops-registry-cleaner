@@ -1,4 +1,4 @@
-use chrono::{DateTime, FixedOffset};
+use jiff::ZonedDateTime;
 use serde::Deserialize;
 
 #[derive(Deserialize, Debug)]
@@ -54,5 +54,5 @@ pub struct ImageConfigReference {
 #[derive(Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct ImageConfig {
-    pub created: DateTime<FixedOffset>,
+    pub created: ZonedDateTime,
 }
